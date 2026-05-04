@@ -149,6 +149,36 @@ class Storage:
             ),
         )
 
+    def update_meta_keys(
+        self,
+        *,
+        kdf_salt: bytes,
+        encrypted_dek: bytes,
+        dek_nonce: bytes,
+        verifier: bytes,
+        verifier_nonce: bytes,
+    ) -> None:
+        """Update the password-derived fields in vault_meta.
+
+        Used for `change_password`: KDF salt rotates, DEK gets re-sealed under
+        a fresh KEK, and the verifier is regenerated. Entry rows are NOT touched
+        because they're encrypted under the DEK, which stays the same.
+        """
+        cur = self.conn.execute(
+            """
+            UPDATE vault_meta SET
+                kdf_salt = ?,
+                encrypted_dek = ?,
+                dek_nonce = ?,
+                verifier = ?,
+                verifier_nonce = ?
+            WHERE id = 1
+            """,
+            (kdf_salt, encrypted_dek, dek_nonce, verifier, verifier_nonce),
+        )
+        if cur.rowcount == 0:
+            raise VaultNotInitializedError("no vault_meta row to update")
+
     def read_meta(self) -> VaultMetaRow:
         cur = self.conn.execute(
             """

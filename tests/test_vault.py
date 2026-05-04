@@ -204,6 +204,75 @@ def test_immutable_fields_in_update(vault_path, fast_kdf):
     v.close()
 
 
+def test_change_password(vault_path, fast_kdf):
+    """Old password stops working, new password unlocks the same entries."""
+    v = _init(vault_path, "old-pw", fast_kdf=fast_kdf)
+    eid = v.add(Entry(name="x", password="entry-secret"))
+    original_audit_count = len(v.recent_audit(limit=100))
+    v.close()
+
+    Vault.change_password(vault_path, "old-pw", "new-pw")
+
+    # Old password is now wrong.
+    v2 = Vault.open(vault_path)
+    with pytest.raises(crypto.WrongPasswordError):
+        v2.unlock("old-pw")
+
+    # New password works; entries decrypt unchanged.
+    v2.unlock("new-pw")
+    fetched = v2.get(eid)
+    assert fetched.password == "entry-secret"
+
+    # Audit log includes the change_password event.
+    types = [e.type for e in v2.recent_audit(limit=100)]
+    assert "change_password" in types
+    v2.close()
+
+
+def test_change_password_wrong_current_fails(vault_path, fast_kdf):
+    v = _init(vault_path, "right", fast_kdf=fast_kdf)
+    v.close()
+    with pytest.raises(crypto.WrongPasswordError):
+        Vault.change_password(vault_path, "wrong", "new-pw")
+    # Original password still works after a failed attempt.
+    v2 = Vault.open(vault_path)
+    v2.unlock("right")
+    v2.close()
+
+
+def test_change_password_same_password_rejected(vault_path, fast_kdf):
+    v = _init(vault_path, "samesame", fast_kdf=fast_kdf)
+    v.close()
+    with pytest.raises(ValueError):
+        Vault.change_password(vault_path, "samesame", "samesame")
+
+
+def test_change_password_rotates_salt(vault_path, fast_kdf):
+    """Confirms a fresh salt is generated — even if the password were the same string,
+    the kdf_salt would differ. We use different passwords here for the actual test."""
+    from claude_password_vault.core.storage import Storage
+    v = _init(vault_path, "old", fast_kdf=fast_kdf)
+    v.close()
+    s = Storage(vault_path)
+    s.connect()
+    salt_before = s.read_meta().kdf_salt
+    s.close()
+
+    Vault.change_password(vault_path, "old", "new")
+
+    s = Storage(vault_path)
+    s.connect()
+    salt_after = s.read_meta().kdf_salt
+    s.close()
+    assert salt_before != salt_after
+
+
+def test_change_password_missing_vault(tmp_path, fast_kdf):
+    nonexistent = tmp_path / "ghost.db"
+    with pytest.raises(FileNotFoundError):
+        Vault.change_password(nonexistent, "any", "any2")
+
+
 def test_unknown_field_in_update_raises(vault_path, fast_kdf):
     v = _init(vault_path, "pw", fast_kdf=fast_kdf)
     eid = v.add(Entry(name="x"))

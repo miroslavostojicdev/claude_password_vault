@@ -110,6 +110,7 @@ cpv delete ID [-y]                             # confirm-then-delete
 cpv generate -l 28 [--no-symbols] [-c]         # standalone strong password
 cpv export PATH                                # encrypted backup snapshot
 cpv import PATH                                # restore (refuses to overwrite)
+cpv change-password                            # rotate master password (entries unchanged)
 cpv biometric enable | disable                 # macOS Touch ID unlock
 ```
 

@@ -107,6 +107,70 @@ class Vault:
             crypto.zero(kek_buf)
 
     @classmethod
+    def change_password(cls, path: Path, current_password: str, new_password: str) -> None:
+        """Rotate the master password without re-encrypting any entries.
+
+        Steps:
+        1. Verify `current_password` by re-deriving the old KEK and checking the verifier.
+        2. Decrypt the DEK with the old KEK.
+        3. Generate a fresh salt and derive a new KEK from `new_password`.
+        4. Re-seal the DEK with the new KEK, regenerate the verifier, write back.
+
+        The DEK is unchanged, so all existing entries decrypt under the new password.
+        """
+        path = Path(path)
+        if not path.exists():
+            raise FileNotFoundError(f"no vault at {path}")
+        if current_password == new_password:
+            raise ValueError("new password must differ from current password")
+
+        storage = Storage(path)
+        storage.connect()
+        try:
+            meta = storage.read_meta()
+            old_params = crypto.KdfParams(
+                time_cost=meta.kdf_time,
+                memory_kib=meta.kdf_memory,
+                parallelism=meta.kdf_parallelism,
+                salt=meta.kdf_salt,
+            )
+            old_kek = crypto.derive_kek(current_password, old_params)
+            try:
+                crypto.check_verifier(old_kek, meta.verifier_nonce, meta.verifier)
+                dek = crypto.open_(old_kek, meta.dek_nonce, meta.encrypted_dek)
+            finally:
+                crypto.zero(bytearray(old_kek))
+
+            # Fresh salt — old grinding work doesn't help an attacker with the new file.
+            new_salt = crypto.random_salt()
+            new_params = crypto.KdfParams(
+                time_cost=meta.kdf_time,
+                memory_kib=meta.kdf_memory,
+                parallelism=meta.kdf_parallelism,
+                salt=new_salt,
+            )
+            new_kek = crypto.derive_kek(new_password, new_params)
+            try:
+                new_dek_nonce, new_encrypted_dek = crypto.seal(new_kek, dek)
+                new_verifier_nonce, new_verifier = crypto.make_verifier(new_kek)
+            finally:
+                crypto.zero(bytearray(new_kek))
+
+            with storage.transaction():
+                storage.update_meta_keys(
+                    kdf_salt=new_salt,
+                    encrypted_dek=new_encrypted_dek,
+                    dek_nonce=new_dek_nonce,
+                    verifier=new_verifier,
+                    verifier_nonce=new_verifier_nonce,
+                )
+                audit.record(storage, dek, AuditEvent(type="change_password"))
+
+            crypto.zero(bytearray(dek))
+        finally:
+            storage.close()
+
+    @classmethod
     def open(cls, path: Path) -> Vault:
         """Open an existing vault file. Returned vault is locked — call .unlock()."""
         path = Path(path)

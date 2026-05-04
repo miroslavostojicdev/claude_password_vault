@@ -332,6 +332,33 @@ def import_cmd(
     typer.echo(f"imported {src} -> {path}")
 
 
+@app.command(name="change-password")
+def change_password_cmd(
+    vault: Optional[Path] = typer.Option(None, "--vault"),
+) -> None:
+    """Change the master password. Entries are not re-encrypted (DEK is unchanged)."""
+    from claude_password_vault.core import crypto
+
+    path = _vault_path(vault)
+    if not path.exists():
+        typer.echo(f"error: no vault at {path}", err=True)
+        raise typer.Exit(2)
+    current = _prompt_password("Current master password: ", confirm=False)
+    new_pw = _prompt_password("New master password:     ", confirm=True)
+    if current == new_pw:
+        typer.echo("error: new password must differ from current password", err=True)
+        raise typer.Exit(2)
+    try:
+        Vault.change_password(path, current, new_pw)
+    except crypto.WrongPasswordError:
+        typer.echo("error: current password is wrong", err=True)
+        raise typer.Exit(2)
+    typer.echo("master password changed (entries unchanged)")
+    if biometric.is_supported():
+        typer.echo("note: if you had biometric unlock enabled, run `cpv biometric enable` "
+                   "again to update the keychain entry.")
+
+
 bio_app = typer.Typer(help="Manage biometric unlock (macOS Touch ID).")
 app.add_typer(bio_app, name="biometric")
 

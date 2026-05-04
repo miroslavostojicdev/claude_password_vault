@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "claude-password-vault"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local-first encrypted password vault with CLI and MCP frontends"
 readme = "README.md"
 license = { text = "MIT" }
