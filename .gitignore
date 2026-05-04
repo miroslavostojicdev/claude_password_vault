@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.tox/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.hypothesis/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Real vault files — NEVER commit
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+!examples/sample_vault.db   # the example fixture is OK
+vault_data/
+**/claude_password_vault_data/
+
+# Secrets / config
+.env
+.env.local
+*.token
+
+# Backups
+*.cpvbackup
+
+# Internal planning docs (kept local, not pushed)
+claude_password_vault_overview.md
+claude_password_vault_prd_prompt.md
